@@ -10,8 +10,10 @@ from PySide6.QtCore import QLockFile, QStandardPaths
 from platforms.x11 import configure_desktop_window
 from services.hardware_monitor import HardwareMonitor
 from services.gpu_monitor import GPUMonitor
+from services.workspace_monitor import WorkspaceMonitor
 from core.layout_manager import LayoutManager
 from core.edit_command import request_edit, start_edit_server
+from shiboken6 import Shiboken
 
 from services.system_monitor import SystemMonitor
 
@@ -58,6 +60,8 @@ def main():
     app.aboutToQuit.connect(gpu.stop)
     engine = QQmlApplicationEngine()
     layout = LayoutManager()
+    workspace = WorkspaceMonitor()
+    app.aboutToQuit.connect(workspace.stop)
 
     engine.rootContext().setContextProperty(
         "systemMonitor",
@@ -77,6 +81,11 @@ def main():
     engine.rootContext().setContextProperty(
         "layoutManager",
         layout
+    )
+
+    engine.rootContext().setContextProperty(
+        "workspaceMonitor",
+        workspace
     )
 
     qml_path = base_path / "widgets" / "SystemMonitor.qml"
@@ -100,6 +109,8 @@ def main():
     configure_desktop_window(window)
     window.show()
 
+    workspace.start()
+
     edit_server = start_edit_server(
         socket_path,
         layout,
@@ -113,7 +124,11 @@ def main():
     print("[QuietLayer] System Monitor active.")
     print("[QuietLayer] Press Ctrl+C to exit.")
 
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        Shiboken.delete(engine)
+        print("[QuietLayer] Shutdown completed.")
 
 
 if __name__ == "__main__":

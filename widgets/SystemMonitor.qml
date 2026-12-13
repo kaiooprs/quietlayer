@@ -358,6 +358,65 @@ Window {
                 color: root.separator
             }
 
+
+            RowLayout {
+                visible: workspaceMonitor.available
+            
+                Layout.fillWidth: true
+            
+                Text {
+                    text: "WORKSPACES"
+                    color: root.secondary
+                    font.pixelSize: 10
+                    font.letterSpacing: 1
+                }
+            
+                Item {
+                    Layout.fillWidth: true
+                }
+            
+                Row {
+                    spacing: 7
+            
+                    Repeater {
+                        model: workspaceMonitor.available
+                            ? workspaceMonitor.count
+                            : 0
+            
+                        Rectangle {
+                            required property int index
+            
+                            readonly property bool active:
+                                index === workspaceMonitor.current
+            
+                            width: active ? 21 : 7
+                            height: 7
+                            radius: height / 2
+            
+                            color: active
+                                ? root.accent
+                                : root.separator
+            
+                            Behavior on width {
+                                enabled: root.animationsEnabled
+            
+                                NumberAnimation {
+                                    duration: 180
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            
+            Rectangle {
+                visible: workspaceMonitor.available
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: root.separator
+            }
+
             RowLayout {
                 Layout.fillWidth: true
 
