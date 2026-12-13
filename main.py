@@ -6,8 +6,12 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
+from PySide6.QtCore import QLockFile, QStandardPaths
 from platforms.x11 import configure_desktop_window
 from services.hardware_monitor import HardwareMonitor
+from services.gpu_monitor import GPUMonitor
+from core.layout_manager import LayoutManager
+from core.edit_command import request_edit, start_edit_server
 
 from services.system_monitor import SystemMonitor
 
@@ -18,13 +22,42 @@ def main():
     app.setApplicationName("QuietLayer")
     app.setApplicationVersion("0.1.0-dev")
 
+    runtime_dir = QStandardPaths.writableLocation(
+        QStandardPaths.StandardLocation.RuntimeLocation
+    )
+    
+    if not runtime_dir:
+        print("[QuietLayer] Runtime directory unavailable.")
+        return 1
+
+    socket_path = str(
+        Path(runtime_dir) / "quietlayer-edit.sock"
+    )
+
+    if "--edit" in sys.argv:
+        return request_edit(socket_path)
+    
+    lock = QLockFile(
+        str(Path(runtime_dir) / "quietlayer.lock")
+    )
+    
+    lock.setStaleLockTime(0)
+    
+    if not lock.tryLock(0):
+        print("[QuietLayer] Another instance is running "
+              "or the instance lock is unavailable.")
+        return 1
+
     QQuickWindow.setDefaultAlphaBuffer(True)
 
     base_path = Path(__file__).resolve().parent
 
     monitor = SystemMonitor()
     hardware = HardwareMonitor()
+    gpu = GPUMonitor()
+    app.aboutToQuit.connect(gpu.stop)
     engine = QQmlApplicationEngine()
+    layout = LayoutManager()
 
     engine.rootContext().setContextProperty(
         "systemMonitor",
@@ -34,6 +67,16 @@ def main():
     engine.rootContext().setContextProperty(
         "hardwareMonitor",
         hardware
+    )
+
+    engine.rootContext().setContextProperty(
+        "gpuMonitor",
+        gpu
+    )
+
+    engine.rootContext().setContextProperty(
+        "layoutManager",
+        layout
     )
 
     qml_path = base_path / "widgets" / "SystemMonitor.qml"
@@ -46,19 +89,8 @@ def main():
 
     window = engine.rootObjects()[0]
 
-    screen = app.primaryScreen()
-    geometry = screen.availableGeometry()
-
-    margin = 24
-
-    window.setX(
-        geometry.x() + geometry.width()
-        - window.width() - margin
-    )
-
-    window.setY(
-        geometry.y() + margin
-    )
+    layout.attach_window(window)
+    layout.restore_position()
 
     signal.signal(
         signal.SIGINT,
@@ -67,6 +99,15 @@ def main():
 
     configure_desktop_window(window)
     window.show()
+
+    edit_server = start_edit_server(
+        socket_path,
+        layout,
+        app
+    )
+
+    if edit_server is not None:
+        app.aboutToQuit.connect(edit_server.close)
 
     print("[QuietLayer] Prototype 001 initialized.")
     print("[QuietLayer] System Monitor active.")

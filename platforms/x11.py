@@ -33,3 +33,35 @@ def configure_desktop_window(window):
 
     print("[QuietLayer] X11 desktop window configured.")
     return True
+
+
+def is_desktop_showing():
+    try:
+        result = subprocess.run(
+            ["xprop", "-root", "_NET_SHOWING_DESKTOP"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=0.5,
+        )
+
+        return result.stdout.strip().endswith("= 1")
+
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def show_desktop():
+    try:
+        subprocess.run(
+            ["wmctrl", "-k", "on"],
+            capture_output=True,
+            check=True,
+            timeout=1,
+        )
+
+        return True
+
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"[QuietLayer] Show desktop failed: {error}")
+        return False

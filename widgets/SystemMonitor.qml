@@ -7,7 +7,10 @@ Window {
     id: root
 
     width: 320
-    height: 420
+    height: Math.ceil(contentLayout.implicitHeight + 2 * contentPadding)
+
+    readonly property int contentPadding: 22
+
     visible: false
 
     title: "QuietLayer - System Monitor"
@@ -23,6 +26,8 @@ Window {
     readonly property color secondary: "#A0AAB9"
     readonly property color muted: "#778293"
     readonly property color separator: "#303640"
+    property bool animationsEnabled: false
+    property bool editMode: false
 
     component Metric: ColumnLayout {
         id: metric
@@ -72,10 +77,12 @@ Window {
                 color: root.accent
 
                 Behavior on width {
+                    enabled: root.animationsEnabled
+
                     NumberAnimation {
-                        duration: 250
+                        duration: 180
                         easing.type: Easing.OutCubic
-                    }
+                    }                    
                 }
             }
         }
@@ -87,12 +94,21 @@ Window {
         radius: 20
         color: "#F0191C23"
 
-        border.width: 1
-        border.color: root.separator
+        border.width: root.editMode ? 2 : 1
+
+        border.color: root.editMode
+            ? root.accent
+            : root.separator
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 22
+            id: contentLayout
+
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: root.contentPadding
+
+            height: implicitHeight
             spacing: 12
 
             RowLayout {
@@ -108,11 +124,13 @@ Window {
 
                 Item {
                     Layout.fillWidth: true
-                }
+                }         
 
                 Text {
-                    text: "v0.1.0"
-                    color: root.muted
+                    text: root.editMode ? "EDIT MODE" : "v0.1.0"
+                    color: root.editMode
+                        ? root.accent
+                        : root.muted
                     font.pixelSize: 10
                 }
             }
@@ -168,6 +186,81 @@ Window {
 
                 percentage: systemMonitor.ram
             }
+
+
+            Metric {
+                Layout.fillWidth: true
+            
+                label: gpuMonitor.driver === "i915"
+                    ? "GPU Render/3D"
+                    : "GPU"
+            
+                displayValue: gpuMonitor.usage >= 0
+                    ? gpuMonitor.usage.toFixed(1) + "%"
+                    : "N/A"
+            
+                percentage: Math.max(0, gpuMonitor.usage)
+            }
+            
+            RowLayout {
+                Layout.fillWidth: true
+            
+                Text {
+                    text: gpuMonitor.name
+                    color: root.muted
+                    font.pixelSize: 10
+                }
+            
+                Item {
+                    Layout.fillWidth: true
+                }
+            
+                Text {
+                    text: gpuMonitor.frequency >= 0
+                        ? gpuMonitor.frequency.toFixed(0) + " MHz"
+                        : "N/A"
+            
+                    color: root.secondary
+                    font.pixelSize: 10
+                }
+            }
+            
+            RowLayout {
+                visible: gpuMonitor.temperature >= 0
+                      || gpuMonitor.vramTotal > 0
+            
+                Layout.fillWidth: true
+            
+                Text {
+                    visible: gpuMonitor.temperature >= 0
+            
+                    text: "GPU: "
+                        + gpuMonitor.temperature.toFixed(0)
+                        + "°C"
+            
+                    color: root.secondary
+                    font.pixelSize: 10
+                }
+            
+                Item {
+                    Layout.fillWidth: true
+                }
+            
+                Text {
+                    visible: gpuMonitor.vramTotal > 0
+                          && gpuMonitor.vramUsed >= 0
+            
+                    text: "VRAM: "
+                        + (gpuMonitor.vramUsed / 1073741824).toFixed(1)
+                        + " / "
+                        + (gpuMonitor.vramTotal / 1073741824).toFixed(1)
+                        + " GiB"
+            
+                    color: root.secondary
+                    font.pixelSize: 10
+                }
+            }
+
 
             Metric {
                 Layout.fillWidth: true
@@ -289,6 +382,75 @@ Window {
                     text: "Uptime: " + hardwareMonitor.uptime
                     color: root.muted
                     font.pixelSize: 10
+                }
+            }
+        }
+
+        Window {
+            id: editOverlay
+
+            transientParent: null
+
+            title: "QuietLayer - Layout Editor"
+
+            x: root.x
+            y: root.y
+
+            width: root.width
+            height: root.height
+
+            visible: root.editMode
+            color: "transparent"
+
+            flags: Qt.Tool
+                 | Qt.FramelessWindowHint
+                 | Qt.X11BypassWindowManagerHint
+                 | Qt.WindowDoesNotAcceptFocus
+
+            Rectangle {
+                anchors.fill: parent
+
+                radius: 20
+                color: "#10000000"
+
+                border.width: 2
+                border.color: root.accent
+            }
+
+            MouseArea {
+                anchors.fill: parent
+
+                acceptedButtons: Qt.LeftButton
+                               | Qt.RightButton
+
+                cursorShape: Qt.SizeAllCursor
+
+                onPressed: function(mouse) {
+                    if (mouse.button === Qt.LeftButton) {
+                        layoutManager.beginDrag()
+                    }
+                }
+
+                onPositionChanged: function(mouse) {
+                    if (pressedButtons & Qt.LeftButton) {
+                        layoutManager.dragToCursor()
+                    }
+                }
+
+                onReleased: function(mouse) {
+                    if (mouse.button === Qt.LeftButton) {
+                        layoutManager.endDrag()
+                    }
+                }
+
+                onCanceled: {
+                    layoutManager.endDrag()
+                }
+
+                onClicked: function(mouse) {
+                    if (mouse.button === Qt.RightButton) {
+                        layoutManager.toggleEditMode()
+                    }
                 }
             }
         }
