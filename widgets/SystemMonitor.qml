@@ -7,7 +7,7 @@ Window {
     id: root
 
     width: 320
-    height: 300
+    height: 420
     visible: false
 
     title: "QuietLayer - System Monitor"
@@ -169,6 +169,91 @@ Window {
                 percentage: systemMonitor.ram
             }
 
+            Metric {
+                Layout.fillWidth: true
+
+                label: "SSD"
+                displayValue: hardwareMonitor.diskPercent.toFixed(1) + "%"
+                percentage: hardwareMonitor.diskPercent
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 66
+
+                    radius: 12
+                    color: "#22262E"
+
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 5
+
+                        Text {
+                            text: "CPU TEMP"
+                            color: root.secondary
+                            font.pixelSize: 10
+                            font.letterSpacing: 1
+                        }
+
+                        Text {
+                            text: hardwareMonitor.cpuTemperature >= 0
+                                ? hardwareMonitor.cpuTemperature.toFixed(0) + "°C"
+                                : "N/A"
+
+                            color: hardwareMonitor.cpuTemperature >= 85
+                                ? "#E59A9A"
+                                : root.foreground
+
+                            font.pixelSize: 22
+                            font.weight: Font.Light
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: hardwareMonitor.batteryAvailable
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 66
+
+                    radius: 12
+                    color: "#22262E"
+
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 5
+
+                        Text {
+                            text: hardwareMonitor.batteryPlugged
+                                ? "PLUGGED IN"
+                                : "BATTERY"
+
+                            color: root.secondary
+                            font.pixelSize: 10
+                            font.letterSpacing: 1
+                        }
+
+                        Text {
+                            text: hardwareMonitor.batteryPercent.toFixed(0) + "%"
+
+                            color: hardwareMonitor.batteryPercent <= 20
+                                ? "#E59A9A"
+                                : "#98C5A8"
+
+                            font.pixelSize: 22
+                            font.weight: Font.Light
+                        }
+                    }
+                }
+            }
+
+
             Item {
                 Layout.fillHeight: true
             }
@@ -201,7 +286,7 @@ Window {
                 }
 
                 Text {
-                    text: "Linux"
+                    text: "Uptime: " + hardwareMonitor.uptime
                     color: root.muted
                     font.pixelSize: 10
                 }
