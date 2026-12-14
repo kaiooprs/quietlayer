@@ -9,7 +9,7 @@ Window {
     width: 320
     height: Math.ceil(contentLayout.implicitHeight + 2 * contentPadding)
 
-    readonly property int contentPadding: 22
+    readonly property int contentPadding: themeManager.values.padding
 
     visible: false
 
@@ -21,12 +21,23 @@ Window {
          | Qt.WindowStaysOnBottomHint
          | Qt.WindowDoesNotAcceptFocus
 
-    readonly property color accent: "#A8BEDB"
-    readonly property color foreground: "#EBEDF3"
-    readonly property color secondary: "#A0AAB9"
-    readonly property color muted: "#778293"
-    readonly property color separator: "#303640"
-    property bool animationsEnabled: false
+    readonly property color accent: themeManager.values.accent
+    readonly property color foreground: themeManager.values.foreground
+    readonly property color secondary: themeManager.values.secondary
+    readonly property color muted: themeManager.values.muted
+    readonly property color separator: themeManager.values.separator
+
+    readonly property color panelColor: themeManager.values.background
+    readonly property color surfaceColor: themeManager.values.surface
+
+    readonly property color successColor: themeManager.values.success
+    readonly property color dangerColor: themeManager.values.danger
+
+    readonly property int cornerRadius: themeManager.values.radius
+    readonly property int contentSpacing: themeManager.values.spacing
+    readonly property int panelBorderWidth: themeManager.values.borderWidth
+
+    property bool animationsEnabled: themeManager.values.animations
     property bool editMode: false
 
     component Metric: ColumnLayout {
@@ -91,10 +102,10 @@ Window {
     Rectangle {
         anchors.fill: parent
 
-        radius: 20
-        color: "#F0191C23"
+        radius: root.cornerRadius
+        color: root.panelColor
 
-        border.width: root.editMode ? 2 : 1
+        border.width: root.editMode ? 2 : root.panelBorderWidth
 
         border.color: root.editMode
             ? root.accent
@@ -109,7 +120,7 @@ Window {
             anchors.margins: root.contentPadding
 
             height: implicitHeight
-            spacing: 12
+            spacing: root.contentSpacing
 
             RowLayout {
                 Layout.fillWidth: true
@@ -279,7 +290,7 @@ Window {
                     Layout.preferredHeight: 66
 
                     radius: 12
-                    color: "#22262E"
+                    color: root.surfaceColor
 
                     Column {
                         anchors.fill: parent
@@ -299,7 +310,7 @@ Window {
                                 : "N/A"
 
                             color: hardwareMonitor.cpuTemperature >= 85
-                                ? "#E59A9A"
+                                ? root.dangerColor
                                 : root.foreground
 
                             font.pixelSize: 22
@@ -315,7 +326,7 @@ Window {
                     Layout.preferredHeight: 66
 
                     radius: 12
-                    color: "#22262E"
+                    color: root.surfaceColor
 
                     Column {
                         anchors.fill: parent
@@ -336,19 +347,14 @@ Window {
                             text: hardwareMonitor.batteryPercent.toFixed(0) + "%"
 
                             color: hardwareMonitor.batteryPercent <= 20
-                                ? "#E59A9A"
-                                : "#98C5A8"
+                                ? root.dangerColor
+                                : root.successColor
 
                             font.pixelSize: 22
                             font.weight: Font.Light
                         }
                     }
                 }
-            }
-
-
-            Item {
-                Layout.fillHeight: true
             }
 
             Rectangle {
@@ -424,7 +430,7 @@ Window {
                     width: 6
                     height: 6
                     radius: 3
-                    color: "#98C5A8"
+                    color: root.successColor
                 }
 
                 Text {
@@ -469,7 +475,7 @@ Window {
             Rectangle {
                 anchors.fill: parent
 
-                radius: 20
+                radius: root.cornerRadius
                 color: "#10000000"
 
                 border.width: 2

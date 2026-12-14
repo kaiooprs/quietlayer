@@ -13,6 +13,7 @@ from services.gpu_monitor import GPUMonitor
 from services.workspace_monitor import WorkspaceMonitor
 from core.layout_manager import LayoutManager
 from core.edit_command import request_edit, start_edit_server
+from core.theme_manager import ThemeManager
 from shiboken6 import Shiboken
 
 from services.system_monitor import SystemMonitor
@@ -58,7 +59,25 @@ def main():
     hardware = HardwareMonitor()
     gpu = GPUMonitor()
     app.aboutToQuit.connect(gpu.stop)
+    theme = ThemeManager()
+
+    if "--theme" in sys.argv:
+        index = sys.argv.index("--theme")
+
+        if index + 1 >= len(sys.argv):
+            print("[QuietLayer] Missing theme name.")
+            return 1
+
+        if not theme.setPreset(sys.argv[index + 1]):
+            return 1    
+        
     engine = QQmlApplicationEngine()
+
+    engine.rootContext().setContextProperty(
+        "themeManager",
+        theme
+    )
+
     layout = LayoutManager()
     workspace = WorkspaceMonitor()
     app.aboutToQuit.connect(workspace.stop)
