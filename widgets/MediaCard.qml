@@ -6,6 +6,8 @@ Item {
     id: card
     property bool interactive: false
     property bool framed: true
+    property bool showPlayback: interactive
+    property alias playbackRow: playback
     readonly property var track: mediaMonitor.data
     readonly property color accent: mediaUi.adaptiveColors && mediaMonitor.accent !== "" ? mediaMonitor.accent : themeManager.values.accent
     readonly property color foreground: themeManager.values.foreground
@@ -106,25 +108,13 @@ Item {
             Item { Layout.fillWidth: true }
             Text { text: card.duration(card.track.length); font.pixelSize: 10; color: card.secondary }
         }
-        RowLayout {
-            visible: card.interactive
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 8
-            C.Button {
-                text: "Previous"
-                enabled: mediaMonitor.active && !!card.track.canControl && !!card.track.canPrevious
-                onClicked: mediaMonitor.control("Previous")
-            }
-            C.Button {
-                text: card.track.status === "Playing" ? "Pause" : "Play"
-                enabled: mediaMonitor.active && !!card.track.canControl && (card.track.status === "Playing" ? !!card.track.canPause : !!card.track.canPlay)
-                onClicked: mediaMonitor.control("PlayPause")
-            }
-            C.Button {
-                text: "Next"
-                enabled: mediaMonitor.active && !!card.track.canControl && !!card.track.canNext
-                onClicked: mediaMonitor.control("Next")
-            }
+        PlaybackButtons {
+            id: playback
+            visible: card.showPlayback
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
+            interactive: card.interactive
+            accent: card.accent
         }
     }
 }

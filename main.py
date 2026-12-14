@@ -16,6 +16,7 @@ from core.edit_command import request_edit, start_edit_server
 from core.theme_manager import ThemeManager
 from core.settings_window import SettingsWindow, request_settings
 from core.media_ui import MediaUI
+from core.shutdown import install_shutdown
 from services.media_monitor import MediaMonitor
 from shiboken6 import Shiboken
 
@@ -162,14 +163,17 @@ def main():
     app.aboutToQuit.connect(media_ui.stop)
     media_ui.start()
 
-    print("[QuietLayer] Prototype 006 initialized.")
+    print("[QuietLayer] Prototype 007-C initialized.")
     print("[QuietLayer] System Monitor active.")
     print("[QuietLayer] Press Ctrl+C to exit.")
 
     try:
+        shutdown_timer = install_shutdown(app)
         return app.exec()
     finally:
+        print("[QuietLayer] Destroying QML engine.", flush=True)
         Shiboken.delete(engine)
+        __import__("faulthandler").cancel_dump_traceback_later()
         print("[QuietLayer] Shutdown completed.")
 
 

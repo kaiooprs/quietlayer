@@ -5,6 +5,8 @@ from PySide6.QtGui import QGuiApplication, QCursor
 from PySide6.QtNetwork import QLocalServer
 from platforms.x11 import configure_desktop_window
 from core.widget_stack import WidgetStack
+from core.control_services import ControlServices
+from services.peripheral_monitor import PeripheralMonitor
 
 
 class MediaUI(QObject):
@@ -49,6 +51,10 @@ class MediaUI(QObject):
     def start(self):
         workspace = self.engine.rootContext().contextProperty('workspaceMonitor')
         self.stack = WidgetStack(self, workspace, self)
+        self.control_services = ControlServices(self)
+        self.peripherals = PeripheralMonitor(self)
+        self.engine.rootContext().setContextProperty("peripheralMonitor", self.peripherals)
+        self.engine.rootContext().setContextProperty('controlServices', self.control_services)
         self.engine.rootContext().setContextProperty('stackManager', self.stack)
         self.window = self._load('MediaWidget.qml')
         if self.window is not None:
@@ -59,6 +65,9 @@ class MediaUI(QObject):
             self._ready = True
             self.changed.emit()
         self.stack.start()
+        if self.stack.rail is not None:
+            self.peripherals.setRailVisible(self.stack.rail.isVisible())
+        self.peripherals.refresh()
         self.monitor.start()
 
     def _receive(self):
@@ -195,6 +204,8 @@ class MediaUI(QObject):
         self._drag = None
 
     def stop(self):
+        self.peripherals.stop()
+        self.control_services.stop()
         self.stack.stop()
         self.fit_timer.stop()
         self.server.close()

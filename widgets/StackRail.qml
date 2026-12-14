@@ -4,55 +4,43 @@ import QtQuick.Layouts
 
 Window {
     id: root
-    title: "QuietLayer - Quick Actions"
+    title: "QuietLayer - Quick Controls"
     color: "transparent"
-    width: systemWidget.width
-    height: 54
-    visible: stackManager.railVisible
+    width: systemWidget ? systemWidget.width : 320
+    height: Math.ceil(content.implicitHeight + 20)
+    visible: !!stackManager && stackManager.railVisible
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint | Qt.WindowDoesNotAcceptFocus
+    onVisibleChanged: if (peripheralMonitor) peripheralMonitor.setRailVisible(visible)
+    readonly property bool acceptsInput: visible && !!stackManager && !!systemWidget && stackManager.desktopInput && !systemWidget.editMode
+    onAcceptsInputChanged: if (controlServices) controlServices.setRailVisible(acceptsInput)
 
-    component RailButtons: RowLayout {
+    component Buttons: RowLayout {
         id: buttons
-        property bool interactive: false
-        spacing: 6
-        Repeater {
-            model: ["Controls", "Settings"]
-            Rectangle {
-                required property int index
-                required property string modelData
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                radius: Math.min(10, themeManager.values.radius)
-                color: buttons.interactive && hit.containsMouse ? "#25888888" : "transparent"
-                Row {
-                    anchors.centerIn: parent
-                    spacing: 6
-                    opacity: buttons.interactive ? 0 : 1
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: index === 0 ? "☷" : "⚙"
-                        color: themeManager.values.accent
-                        font.pixelSize: 16
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData
-                        color: themeManager.values.foreground
-                        font.pixelSize: 11
-                    }
-                }
-                MouseArea {
-                    id: hit
-                    anchors.fill: parent
-                    enabled: buttons.interactive
-                    hoverEnabled: buttons.interactive
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: index === 0 ? stackManager.openCenter() : stackManager.openSettings()
-                }
-            }
+        property bool input: false
+        spacing: 5
+        QuickTile {
+            Layout.fillWidth: true; Layout.preferredHeight: 46
+            iconName: "warp"; label: "WARP"; interactive: buttons.input; inputOnly: buttons.input
+            selected: controlServices.status === "connected"
+            usable: controlServices.available && !controlServices.busy && (controlServices.status === "connected" || controlServices.status === "disconnected")
+            onTriggered: controlServices.toggleWarp()
+        }
+        QuickTile {
+            Layout.fillWidth: true; Layout.preferredHeight: 46
+            iconName: "details"; label: "Details"; interactive: buttons.input; inputOnly: buttons.input
+            onTriggered: stackManager.openCenter()
+        }
+        QuickTile {
+            Layout.fillWidth: true; Layout.preferredHeight: 46
+            iconName: "edit"; label: "Edit"; interactive: buttons.input; inputOnly: buttons.input
+            onTriggered: mediaUi.editDesktop()
+        }
+        QuickTile {
+            Layout.fillWidth: true; Layout.preferredHeight: 46
+            iconName: "settings"; label: "Settings"; interactive: buttons.input; inputOnly: buttons.input
+            onTriggered: stackManager.openSettings()
         }
     }
-
     Rectangle {
         anchors.fill: parent
         radius: themeManager.values.radius
@@ -60,29 +48,24 @@ Window {
         border.width: themeManager.values.borderWidth
         border.color: themeManager.preset === "outline" ? themeManager.values.accent : themeManager.values.separator
     }
-    RailButtons { anchors.fill: parent; anchors.margins: 6 }
-    Rectangle {
-        anchors.centerIn: parent
-        width: 1; height: 22
-        color: themeManager.values.separator
+    ColumnLayout {
+        id: content
+        anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+        anchors.margins: 10; spacing: 7
+        Text { text: root.acceptsInput ? "QUICK CONTROLS" : "QUICK CONTROLS · SHOW DESKTOP"; color: themeManager.values.secondary; font.pixelSize: 10; font.letterSpacing: 1 }
+        Buttons { id: visibleButtons; Layout.fillWidth: true; Layout.preferredHeight: 46 }
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: themeManager.values.separator }
+        PeripheralStrip { Layout.fillWidth: true }
     }
-
-    Connections {
-        target: systemWidget
-        function onEditModeChanged() { stackManager.requestReflow() }
-    }
-
-    // Nemo owns the desktop input layer. Only bypass the WM in Show Desktop,
-    // never during normal application use or while editing the desktop.
+    Connections { target: systemWidget; function onEditModeChanged() { if (stackManager) stackManager.requestReflow() } }
     Window {
-        id: inputOverlay
         transientParent: null
-        title: "QuietLayer - Quick Actions Input"
-        x: root.x; y: root.y
-        width: root.width; height: root.height
-        visible: root.visible && stackManager.desktopInput && !systemWidget.editMode
+        title: "QuietLayer - Quick Controls Input"
+        x: root.x + content.x + visibleButtons.x; y: root.y + content.y + visibleButtons.y
+        width: visibleButtons.width; height: visibleButtons.height
+        visible: root.acceptsInput
         color: "transparent"
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.X11BypassWindowManagerHint | Qt.WindowDoesNotAcceptFocus
-        RailButtons { anchors.fill: parent; anchors.margins: 6; interactive: true }
+        Buttons { anchors.fill: parent; input: true }
     }
 }

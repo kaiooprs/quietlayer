@@ -12,7 +12,8 @@ Window {
     readonly property bool transparentTheme: themeManager.preset !== "dark"
     readonly property bool workspaceVisible: root.sections.workspaces && workspaceMonitor.available
     readonly property bool metricsVisible: root.sections.cpu || root.sections.ram || root.sections.gpu || root.sections.disk
-    readonly property bool sensorsVisible: root.sections.temperature || (root.sections.battery && hardwareMonitor.batteryAvailable)
+    readonly property bool desktopGpuTemp: root.sections.temperature && !hardwareMonitor.batteryAvailable && gpuMonitor.temperature >= 0
+    readonly property bool sensorsVisible: root.sections.temperature || (root.sections.battery && hardwareMonitor.batteryAvailable) || root.desktopGpuTemp
     height: Math.ceil(contentLayout.implicitHeight + 2 * contentPadding)
 
     readonly property int contentPadding: themeManager.values.padding
@@ -269,37 +270,17 @@ Window {
             }
             
             RowLayout {
-                visible: root.sections.gpu && root.sections.gpuDetails
-                      && (gpuMonitor.temperature >= 0 || (gpuMonitor.vramTotal > 0 && gpuMonitor.vramUsed >= 0))
-            
+                visible: root.sections.gpu && root.sections.gpuDetails && gpuMonitor.vramTotal > 0 && gpuMonitor.vramUsed >= 0
                 Layout.fillWidth: true
-            
                 Text {
-                    visible: gpuMonitor.temperature >= 0
-            
-                    text: "GPU: "
-                        + gpuMonitor.temperature.toFixed(0)
-                        + "°C"
-            
+                    text: "VRAM"
                     color: root.secondary
                     font.pixelSize: 10
                 }
-            
-                Item {
-                    Layout.fillWidth: true
-                }
-            
+                Item { Layout.fillWidth: true }
                 Text {
-                    visible: gpuMonitor.vramTotal > 0
-                          && gpuMonitor.vramUsed >= 0
-            
-                    text: "VRAM: "
-                        + (gpuMonitor.vramUsed / 1073741824).toFixed(1)
-                        + " / "
-                        + (gpuMonitor.vramTotal / 1073741824).toFixed(1)
-                        + " GiB"
-            
-                    color: root.secondary
+                    text: (gpuMonitor.vramUsed / 1073741824).toFixed(1) + " / " + (gpuMonitor.vramTotal / 1073741824).toFixed(1) + " GiB"
+                    color: root.foreground
                     font.pixelSize: 10
                 }
             }
@@ -315,7 +296,7 @@ Window {
             }
 
             RowLayout {
-                visible: root.sections.temperature || (root.sections.battery && hardwareMonitor.batteryAvailable)
+                visible: root.sensorsVisible
                 Layout.fillWidth: true
                 spacing: 8
 
@@ -419,6 +400,45 @@ Window {
                         }
                     }
                 }
+                Rectangle {
+                    visible: root.desktopGpuTemp
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 66
+                    radius: 12
+                    color: root.surfaceColor
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 5
+                        Row {
+                            anchors.horizontalCenter: (root.refined || root.transparentTheme) ? parent.horizontalCenter : undefined
+                            spacing: 4
+                            Image {
+                                visible: root.refined
+                                width: visible ? 12 : 0
+                                height: 12
+                                source: "../assets/icons/thermometer.svg"
+                                sourceSize.width: 24
+                                sourceSize.height: 24
+                            }
+                            Text {
+                                text: "GPU TEMP"
+                                color: root.secondary
+                                font.pixelSize: 10
+                                font.letterSpacing: 0.5
+                            }
+                        }
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: (root.refined || root.transparentTheme) ? Text.AlignHCenter : Text.AlignLeft
+                            text: gpuMonitor.temperature >= 0 ? gpuMonitor.temperature.toFixed(0) + "°C" : "N/A"
+                            color: gpuMonitor.temperature >= 85 ? root.dangerColor : root.foreground
+                            font.pixelSize: 22
+                            font.weight: Font.Light
+                        }
+                    }
+                }
+
             }
 
             Rectangle {

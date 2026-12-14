@@ -30,6 +30,25 @@ C.ApplicationWindow {
         themeManager.flush()
     }
 
+    component QuietButton: C.Button {
+        id: qb
+        implicitHeight: 40
+        padding: 10
+        contentItem: Text {
+            text: qb.text
+            font: qb.font
+            color: qb.enabled ? (qb.highlighted ? settings.accent : "#EBEDF3") : "#778293"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+        background: Rectangle {
+            radius: 9
+            color: qb.down ? "#343E4D" : qb.highlighted ? "#29313E" : qb.hovered ? "#252D38" : "#1C2027"
+            border.width: qb.highlighted || qb.activeFocus ? 1 : 0
+            border.color: settings.accent
+        }
+    }
     component Heading: Text {
         color: "#EBEDF3"
         font.pixelSize: 22
@@ -104,7 +123,7 @@ C.ApplicationWindow {
             }
             Repeater {
                 model: ["Appearance", "System Monitor", "About", "Media"]
-                C.Button {
+                QuietButton {
                     required property int index
                     required property string modelData
                     text: modelData
@@ -115,7 +134,7 @@ C.ApplicationWindow {
             }
             Item { Layout.fillHeight: true }
             Caption { text: "Changes apply instantly." }
-            C.Button {
+            QuietButton {
                 Layout.fillWidth: true
                 text: "Close"
                 onClicked: settings.close()
@@ -141,7 +160,7 @@ C.ApplicationWindow {
                         Layout.fillWidth: true
                         Repeater {
                             model: themeManager.availablePresets
-                            C.Button {
+                            QuietButton {
                                 required property string modelData
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 64
@@ -182,7 +201,7 @@ C.ApplicationWindow {
                             validator: RegularExpressionValidator { regularExpression: /#[0-9A-Fa-f]{6}/ }
                             onAccepted: if (acceptableInput) themeManager.setValue("accent", text)
                         }
-                        C.Button {
+                        QuietButton {
                             text: "Apply color"
                             enabled: customColor.acceptableInput
                             onClicked: themeManager.setValue("accent", customColor.text)
@@ -200,7 +219,7 @@ C.ApplicationWindow {
                         onToggled: themeManager.setValue("animations", checked)
                     }
                     Caption { text: "Floating and Outline have no panel background. Use System Monitor to choose a smaller layout." }
-                    C.Button { text: "Reset current theme"; onClicked: themeManager.resetAppearance() }
+                    QuietButton { text: "Reset current theme"; onClicked: themeManager.resetAppearance() }
                 }
                 ColumnLayout {
                     visible: settings.page === 1
@@ -224,7 +243,7 @@ C.ApplicationWindow {
                             maximumLength: 48
                             onEditingFinished: themeManager.setGreetingName(text)
                         }
-                        C.Button {
+                        QuietButton {
                             text: "Use login"
                             onClicked: {
                                 themeManager.setGreetingName("")
@@ -249,14 +268,14 @@ C.ApplicationWindow {
                     SectionCheck { sectionKey: "gpu"; text: "GPU usage (Intel: Render/3D)" }
                     SectionCheck { sectionKey: "gpuDetails"; text: "GPU details (frequency, VRAM)"; enabled: themeManager.sections.gpu }
                     SectionCheck { sectionKey: "disk"; text: "Storage" }
-                    SectionCheck { sectionKey: "temperature"; text: "CPU temperature" }
+                    SectionCheck { sectionKey: "temperature"; text: "Temperatures (CPU / GPU)" }
                     SectionCheck { sectionKey: "battery"; text: "Battery (when available)" }
                     SectionCheck { sectionKey: "workspaces"; text: "Workspaces" }
                     SectionCheck { sectionKey: "greeting"; text: "Greeting" }
                     SectionCheck { sectionKey: "date"; text: "Date" }
                     SectionCheck { sectionKey: "uptime"; text: "Uptime" }
                     SectionCheck { sectionKey: "bars"; text: "Usage bars" }
-                    C.Button { text: "Reset current layout"; onClicked: themeManager.resetSections() }
+                    QuietButton { text: "Reset current layout"; onClicked: themeManager.resetSections() }
                     Caption { text: "Visibility affects the interface only in this prototype; collectors are still shared and active." }
                 }
                 ColumnLayout {
@@ -325,14 +344,14 @@ C.ApplicationWindow {
                     }
                     Rule {}
                     Caption { text: "The widget hides when there is no playing or paused track. Use Edit Desktop to position it even without a track." }
-                    Caption { text: "Playback buttons are available in Control Center. Desktop widgets remain passive on Cinnamon/X11." }
-                    C.Button { text: "Open Control Center"; onClicked: { settings.hide(); mediaUi.openCenter() } }
+                    Caption { text: "Use Show Desktop (your Cinnamon shortcut) to click the playback and quick control buttons. Expanded details remain available via --control." }
+                    QuietButton { text: "Open Control Center"; onClicked: { settings.hide(); mediaUi.openCenter() } }
                 }
                 ColumnLayout {
                     visible: settings.page === 2
                     Layout.fillWidth: true
                     spacing: 10
-                    Caption { text: "QuietLayer · v0.1.0-dev · Prototype 006" }
+                    Caption { text: "QuietLayer · v0.1.0-dev · Prototype 007-C" }
                     Caption { text: "Your desktop. Your rules." }
                     Caption { text: "Linux / Cinnamon / X11 · Python · Qt Quick" }
                     Caption { text: "Media and the initial Control Center are included. Other integrations are planned." }

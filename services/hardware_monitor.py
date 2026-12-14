@@ -2,6 +2,7 @@
 import time
 
 import psutil
+from services.system_battery import read_system_battery
 from PySide6.QtCore import QObject, Property, Signal, QTimer
 
 
@@ -66,7 +67,7 @@ class HardwareMonitor(QObject):
         self._cpu_temperature = self.read_cpu_temperature()
 
         try:
-            battery = psutil.sensors_battery()
+            battery = read_system_battery()
         except (OSError, AttributeError):
             battery = None
 

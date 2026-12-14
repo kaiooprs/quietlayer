@@ -1,136 +1,67 @@
 """Shared MPRIS service: one async D-Bus connection, no subprocess polling."""
-import asyncio
+import json
+import sys
 import colorsys
 import math
 from pathlib import Path
-from PySide6.QtCore import (QObject, Property, Signal, Slot, QThread, QUrl,
+from PySide6.QtCore import (QObject, Property, Signal, Slot, QProcess, QUrl,
                             QBuffer, QIODevice, QByteArray, QSize, QTemporaryDir, Qt)
 from PySide6.QtGui import QImageReader
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 
-PREFIX = 'org.mpris.MediaPlayer2.'
-PLAYER = 'org.mpris.MediaPlayer2.Player'
-PATH = '/org/mpris/MediaPlayer2'
+from services.mpris_process import PREFIX, choose_player, snapshot
 MAX_ART = 8 * 1024 * 1024
 
 
-def choose_player(players, previous=''):
-    """Prefer playing, retain previous player within same priority, then Spotify."""
-    candidates = [p for p in players if p.get('title') and p.get('status') in ('Playing', 'Paused')]
-    if not candidates:
-        return {}
-    return max(candidates, key=lambda p: (p['status'] == 'Playing', p['service'] == previous,
-                                        p['service'].startswith(PREFIX + 'spotify')))
-
-
-def snapshot(service, props):
-    def val(key, default=None):
-        return getattr(props.get(key), 'value', default)
-    md = val('Metadata', {}) or {}
-    def meta(key, default=None):
-        return getattr(md.get(key), 'value', default)
-    def seconds(value):
-        try:
-            v = float(value) / 1_000_000
-            return max(0., v) if math.isfinite(v) else 0.
-        except (ValueError, TypeError):
-            return 0.
-    artists = meta('xesam:artist', []) or []
-    if isinstance(artists, str): artists = [artists]
-    return dict(service=service, player=service[len(PREFIX):], title=str(meta('xesam:title', '') or ''),
-                artist=', '.join(map(str, artists)), album=str(meta('xesam:album', '') or ''),
-                art=str(meta('mpris:artUrl', '') or ''), status=val('PlaybackStatus', 'Stopped'),
-                position=seconds(val('Position', 0)), length=seconds(meta('mpris:length', 0)),
-                canControl=bool(val('CanControl', False)), canNext=bool(val('CanGoNext', False)),
-                canPrevious=bool(val('CanGoPrevious', False)), canPlay=bool(val('CanPlay', False)),
-                canPause=bool(val('CanPause', False)))
-
-
-class MprisWorker(QThread):
+class MprisWorker(QObject):
     sample = Signal(dict)
     diagnostic = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.loop = None
-        self.wake = None
-        self.commands = []  # accessed only in worker event loop
+        self.stopping = False
+        self.process = QProcess(self)
+        self.process.readyReadStandardOutput.connect(self._read)
+        self.process.readyReadStandardError.connect(self._error)
+        self.process.finished.connect(self._finished)
+        self.process.errorOccurred.connect(self._process_error)
 
-    def run(self):
-        try:
-            asyncio.run(self._run())
-        except Exception as exc:
-            self.diagnostic.emit('MPRIS unavailable: ' + str(exc))
-            self.sample.emit({})
-        finally:
-            self.loop = None
-            self.wake = None
+    def start(self):
+        self.stopping = False
+        self.process.start(sys.executable, ['-u', str(Path(__file__).with_name('mpris_process.py'))])
+
+    def _read(self):
+        while self.process.canReadLine():
+            raw = bytes(self.process.readLine())
+            if self.stopping: continue
+            try:
+                data = json.loads(raw)
+                if isinstance(data, dict): self.sample.emit(data)
+            except (ValueError, UnicodeError): pass
+
+    def _error(self):
+        message = bytes(self.process.readAllStandardError()).decode(errors='replace').strip()
+        if message and not self.stopping: self.diagnostic.emit(message[:400])
+
+    def _finished(self, *_):
+        if not self.stopping: self.sample.emit({})
+
+    def _process_error(self, *_):
+        if not self.stopping: self.diagnostic.emit(self.process.errorString())
 
     def command(self, service, method):
-        if method not in ('PlayPause', 'Next', 'Previous') or not service.startswith(PREFIX):
-            return
-        loop = self.loop
-        if loop and not loop.is_closed():
-            def enqueue():
-                self.commands.append((service, method))
-                if self.wake: self.wake.set()
-            try: loop.call_soon_threadsafe(enqueue)
-            except RuntimeError: pass
+        if not self.stopping and self.process.state() == QProcess.ProcessState.Running and service.startswith(PREFIX) and method in ('PlayPause','Next','Previous'):
+            self.process.write((json.dumps([service, method]) + '\n').encode())
 
     def stop(self):
-        self.requestInterruption()
-        loop = self.loop
-        if loop and not loop.is_closed() and self.wake:
-            try: loop.call_soon_threadsafe(self.wake.set)
-            except RuntimeError: pass
-        self.wait()  # all bus requests are time-bounded
-
-    async def _run(self):
-        from dbus_next import Message, MessageType
-        from dbus_next.aio import MessageBus
-        self.loop = asyncio.get_running_loop()
-        self.wake = asyncio.Event()
-        bus = await asyncio.wait_for(MessageBus().connect(), 3)
-        previous = ''
-        async def call(**kwargs):
-            try:
-                reply = await asyncio.wait_for(bus.call(Message(**kwargs)), 1.5)
-                return reply.body if reply.message_type == MessageType.METHOD_RETURN else []
-            except (asyncio.TimeoutError, OSError):
-                return []
-        async def get_player(service):
-            data = await call(destination=service, path=PATH,
-                              interface='org.freedesktop.DBus.Properties', member='GetAll',
-                              signature='s', body=[PLAYER])
-            if not data: return {}
-            p = snapshot(service, data[0])
-            if 'Position' not in data[0] and p['status'] in ('Playing', 'Paused'):
-                position = await call(destination=service, path=PATH,
-                                      interface='org.freedesktop.DBus.Properties', member='Get',
-                                      signature='ss', body=[PLAYER, 'Position'])
-                if position:
-                    p['position'] = max(0., float(position[0].value) / 1e6)
-            return p
-        try:
-            while not self.isInterruptionRequested():
-                self.wake.clear()
-                cmds, self.commands = self.commands, []
-                for service, method in cmds[:8]:
-                    if self.isInterruptionRequested(): break
-                    await call(destination=service, path=PATH, interface=PLAYER, member=method)
-                if self.isInterruptionRequested(): break
-                names = await call(destination='org.freedesktop.DBus', path='/org/freedesktop/DBus',
-                                   interface='org.freedesktop.DBus', member='ListNames')
-                services = sorted(n for n in (names[0] if names else []) if n.startswith(PREFIX))
-                players = await asyncio.gather(*(get_player(s) for s in services))
-                selected = choose_player(players, previous)
-                previous = selected.get('service', '')
-                self.sample.emit(selected)
-                if self.isInterruptionRequested(): break
-                try: await asyncio.wait_for(self.wake.wait(), 1.5 if selected.get('status') == 'Playing' else 4.)
-                except asyncio.TimeoutError: pass
-        finally:
-            bus.disconnect()
+        self.stopping = True
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.closeWriteChannel()
+            if not self.process.waitForFinished(250):
+                self.process.terminate()
+                if not self.process.waitForFinished(350):
+                    self.process.kill()
+                    self.process.waitForFinished(350)
 
 
 class MediaMonitor(QObject):
@@ -140,6 +71,7 @@ class MediaMonitor(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._stopping = False
         self._data = {}
         self._diagnostic = ''
         self._art_url = ''
@@ -162,8 +94,9 @@ class MediaMonitor(QObject):
         self.worker.start()
 
     def stop(self):
-        if self._reply:
-            self._reply.abort()
+        self._stopping = True
+        old, self._reply = self._reply, None
+        if old: old.abort()
         self.worker.stop()
 
     @Slot(str)
@@ -174,6 +107,7 @@ class MediaMonitor(QObject):
 
     @Slot(dict)
     def update(self, data):
+        if self._stopping: return
         if data != self._data:
             self._data = data
             self.changed.emit()
