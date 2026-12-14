@@ -96,6 +96,8 @@ class LayoutManager(QObject):
 
     @Slot()
     def beginDrag(self):
+        if getattr(self, "stack_active", False):
+            return
         if self.window is None:
             return
 
@@ -127,6 +129,8 @@ class LayoutManager(QObject):
 
     @Slot()
     def savePosition(self):
+        if getattr(self, "stack_active", False):
+            return
         if self.window is None:
             return
 

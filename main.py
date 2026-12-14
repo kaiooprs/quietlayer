@@ -14,6 +14,9 @@ from services.workspace_monitor import WorkspaceMonitor
 from core.layout_manager import LayoutManager
 from core.edit_command import request_edit, start_edit_server
 from core.theme_manager import ThemeManager
+from core.settings_window import SettingsWindow, request_settings
+from core.media_ui import MediaUI
+from services.media_monitor import MediaMonitor
 from shiboken6 import Shiboken
 
 from services.system_monitor import SystemMonitor
@@ -21,6 +24,7 @@ from services.system_monitor import SystemMonitor
 
 def main():
     app = QGuiApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
 
     app.setApplicationName("QuietLayer")
     app.setApplicationVersion("0.1.0-dev")
@@ -36,6 +40,14 @@ def main():
     socket_path = str(
         Path(runtime_dir) / "quietlayer-edit.sock"
     )
+
+    settings_socket = str(Path(runtime_dir) / "quietlayer-settings.sock")
+    control_socket = str(Path(runtime_dir) / "quietlayer-control.sock")
+    if "--control" in sys.argv or "--media" in sys.argv:
+        return request_settings(control_socket)
+
+    if "--settings" in sys.argv:
+        return request_settings(settings_socket)
 
     if "--edit" in sys.argv:
         return request_edit(socket_path)
@@ -139,7 +151,18 @@ def main():
     if edit_server is not None:
         app.aboutToQuit.connect(edit_server.close)
 
-    print("[QuietLayer] Prototype 001 initialized.")
+    settings_ui = SettingsWindow(settings_socket, engine, layout, theme, app)
+    app.aboutToQuit.connect(settings_ui.stop)
+
+    media = MediaMonitor(app)
+    media_ui = MediaUI(control_socket, engine, layout, settings_ui, media, app)
+    engine.rootContext().setContextProperty("systemWidget", window)
+    engine.rootContext().setContextProperty("mediaMonitor", media)
+    engine.rootContext().setContextProperty("mediaUi", media_ui)
+    app.aboutToQuit.connect(media_ui.stop)
+    media_ui.start()
+
+    print("[QuietLayer] Prototype 006 initialized.")
     print("[QuietLayer] System Monitor active.")
     print("[QuietLayer] Press Ctrl+C to exit.")
 

@@ -14,12 +14,14 @@ from PySide6.QtGui import QGuiApplication
 
 class WorkspaceMonitor(QObject):
     changed = Signal()
+    desktopChanged = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
 
         self._count = 0
         self._current = -1
+        self._desktop_showing = False
         self._stopping = False
 
         self._process = QProcess(self)
@@ -58,6 +60,7 @@ class WorkspaceMonitor(QObject):
             "-spy",
             "_NET_CURRENT_DESKTOP",
             "_NET_NUMBER_OF_DESKTOPS",
+            "_NET_SHOWING_DESKTOP",
         ]
 
         stdbuf = shutil.which("stdbuf")
@@ -74,6 +77,7 @@ class WorkspaceMonitor(QObject):
 
     def read_events(self):
         previous = (self._current, self._count)
+        desktop_before = self._desktop_showing
 
         while self._process.canReadLine():
             line = bytes(
@@ -87,6 +91,8 @@ class WorkspaceMonitor(QObject):
             )
 
             if not match:
+                if line.startswith("_NET_SHOWING_DESKTOP"):
+                    self._desktop_showing = False
                 continue
 
             value = int(match.group(1))
@@ -97,8 +103,13 @@ class WorkspaceMonitor(QObject):
             elif line.startswith("_NET_NUMBER_OF_DESKTOPS"):
                 self._count = value
 
+            elif line.startswith("_NET_SHOWING_DESKTOP"):
+                self._desktop_showing = value == 1
+
         if previous != (self._current, self._count):
             self.changed.emit()
+        if desktop_before != self._desktop_showing:
+            self.desktopChanged.emit()
 
     def read_error(self):
         message = bytes(
@@ -127,6 +138,9 @@ class WorkspaceMonitor(QObject):
         self.reset()
 
     def reset(self):
+        if self._desktop_showing:
+            self._desktop_showing = False
+            self.desktopChanged.emit()
         self._count = 0
         self._current = -1
         self.changed.emit()
@@ -140,6 +154,10 @@ class WorkspaceMonitor(QObject):
             if not self._process.waitForFinished(500):
                 self._process.kill()
                 self._process.waitForFinished(500)
+
+    @Property(bool, notify=desktopChanged)
+    def desktopShowing(self):
+        return self._desktop_showing
 
     @Property(int, notify=changed)
     def count(self):

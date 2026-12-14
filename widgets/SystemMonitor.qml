@@ -6,7 +6,13 @@ import QtQuick.Layouts
 Window {
     id: root
 
-    width: 320
+    width: themeManager.values.width
+    readonly property var sections: themeManager.sections
+    readonly property bool refined: themeManager.visualStyle === "refined"
+    readonly property bool transparentTheme: themeManager.preset !== "dark"
+    readonly property bool workspaceVisible: root.sections.workspaces && workspaceMonitor.available
+    readonly property bool metricsVisible: root.sections.cpu || root.sections.ram || root.sections.gpu || root.sections.disk
+    readonly property bool sensorsVisible: root.sections.temperature || (root.sections.battery && hardwareMonitor.batteryAvailable)
     height: Math.ceil(contentLayout.implicitHeight + 2 * contentPadding)
 
     readonly property int contentPadding: themeManager.values.padding
@@ -71,9 +77,10 @@ Window {
 
         Rectangle {
             id: track
+            visible: root.sections.bars
 
             Layout.fillWidth: true
-            Layout.preferredHeight: 5
+            Layout.preferredHeight: root.refined ? 3 : 5
 
             radius: height / 2
             color: root.separator
@@ -109,7 +116,7 @@ Window {
 
         border.color: root.editMode
             ? root.accent
-            : root.separator
+            : (themeManager.preset === "outline" ? root.accent : root.separator)
 
         ColumnLayout {
             id: contentLayout
@@ -120,12 +127,14 @@ Window {
             anchors.margins: root.contentPadding
 
             height: implicitHeight
-            spacing: root.contentSpacing
+            spacing: themeManager.profile === "compact" ? Math.min(6, root.contentSpacing) : root.contentSpacing
 
             RowLayout {
                 Layout.fillWidth: true
+                visible: root.sections.branding || root.editMode
 
                 Text {
+                    visible: root.sections.branding
                     text: "QUIETLAYER"
                     color: root.accent
                     font.pixelSize: 11
@@ -138,7 +147,8 @@ Window {
                 }         
 
                 Text {
-                    text: root.editMode ? "EDIT MODE" : "v0.1.0"
+                    visible: root.editMode
+                    text: "EDIT MODE"
                     color: root.editMode
                         ? root.accent
                         : root.muted
@@ -147,22 +157,33 @@ Window {
             }
 
             ColumnLayout {
+                Layout.fillWidth: true
                 spacing: 3
-
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.refined && root.sections.date
+                    text: systemMonitor.date.toUpperCase()
+                    color: root.secondary
+                    font.pixelSize: 10
+                    font.letterSpacing: 0.5
+                }
                 Text {
                     text: systemMonitor.clock
                     color: root.foreground
-                    font.pixelSize: 46
+                    font.pixelSize: themeManager.profile === "compact" ? 36 : 46
                     font.weight: Font.Light
                 }
-
                 Text {
-                    text: systemMonitor.greeting
+                    Layout.fillWidth: true
+                    visible: root.sections.greeting
+                    textFormat: Text.PlainText
+                    text: systemMonitor.greeting.replace(/[.!]$/, "") + ", " + themeManager.displayName + "."
+                    elide: Text.ElideRight
                     color: root.foreground
                     font.pixelSize: 14
                 }
-
                 Text {
+                    visible: !root.refined && root.sections.date
                     text: systemMonitor.date
                     color: root.secondary
                     font.pixelSize: 11
@@ -170,13 +191,21 @@ Window {
             }
 
             Rectangle {
+                visible: root.metricsVisible || root.sensorsVisible
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
-
                 color: root.separator
+            }
+            Text {
+                visible: root.refined && root.metricsVisible
+                text: "SYSTEM"
+                color: root.muted
+                font.pixelSize: 10
+                font.letterSpacing: 1
             }
 
             Metric {
+                visible: root.sections.cpu
                 Layout.fillWidth: true
 
                 label: "CPU"
@@ -185,6 +214,7 @@ Window {
             }
 
             Metric {
+                visible: root.sections.ram
                 Layout.fillWidth: true
 
                 label: "RAM"
@@ -200,9 +230,10 @@ Window {
 
 
             Metric {
+                visible: root.sections.gpu
                 Layout.fillWidth: true
             
-                label: gpuMonitor.driver === "i915"
+                label: !root.refined && gpuMonitor.driver === "i915"
                     ? "GPU Render/3D"
                     : "GPU"
             
@@ -214,6 +245,7 @@ Window {
             }
             
             RowLayout {
+                visible: root.sections.gpu && root.sections.gpuDetails
                 Layout.fillWidth: true
             
                 Text {
@@ -237,8 +269,8 @@ Window {
             }
             
             RowLayout {
-                visible: gpuMonitor.temperature >= 0
-                      || gpuMonitor.vramTotal > 0
+                visible: root.sections.gpu && root.sections.gpuDetails
+                      && (gpuMonitor.temperature >= 0 || (gpuMonitor.vramTotal > 0 && gpuMonitor.vramUsed >= 0))
             
                 Layout.fillWidth: true
             
@@ -274,6 +306,7 @@ Window {
 
 
             Metric {
+                visible: root.sections.disk
                 Layout.fillWidth: true
 
                 label: "SSD"
@@ -282,10 +315,12 @@ Window {
             }
 
             RowLayout {
+                visible: root.sections.temperature || (root.sections.battery && hardwareMonitor.batteryAvailable)
                 Layout.fillWidth: true
                 spacing: 8
 
                 Rectangle {
+                    visible: root.sections.temperature
                     Layout.fillWidth: true
                     Layout.preferredHeight: 66
 
@@ -297,14 +332,30 @@ Window {
                         anchors.margins: 12
                         spacing: 5
 
-                        Text {
-                            text: "CPU TEMP"
-                            color: root.secondary
-                            font.pixelSize: 10
-                            font.letterSpacing: 1
+                        Row {
+                            anchors.horizontalCenter: (root.refined || root.transparentTheme) ? parent.horizontalCenter : undefined
+                            spacing: 4
+                            Image {
+                                visible: root.refined
+                                width: visible ? 12 : 0
+                                height: 12
+                                source: "../assets/icons/thermometer.svg"
+                                sourceSize.width: 24
+                                sourceSize.height: 24
+                            }
+                            Text {
+                                text: "CPU TEMP"
+                                color: root.secondary
+                                font.pixelSize: 10
+                                font.letterSpacing: 0.5
+                            }
                         }
 
                         Text {
+                            width: parent.width
+                            horizontalAlignment: (root.refined || root.transparentTheme)
+                                ? Text.AlignHCenter : Text.AlignLeft
+
                             text: hardwareMonitor.cpuTemperature >= 0
                                 ? hardwareMonitor.cpuTemperature.toFixed(0) + "°C"
                                 : "N/A"
@@ -320,7 +371,7 @@ Window {
                 }
 
                 Rectangle {
-                    visible: hardwareMonitor.batteryAvailable
+                    visible: root.sections.battery && hardwareMonitor.batteryAvailable
 
                     Layout.fillWidth: true
                     Layout.preferredHeight: 66
@@ -333,17 +384,30 @@ Window {
                         anchors.margins: 12
                         spacing: 5
 
-                        Text {
-                            text: hardwareMonitor.batteryPlugged
-                                ? "PLUGGED IN"
-                                : "BATTERY"
-
-                            color: root.secondary
-                            font.pixelSize: 10
-                            font.letterSpacing: 1
+                        Row {
+                            anchors.horizontalCenter: (root.refined || root.transparentTheme) ? parent.horizontalCenter : undefined
+                            spacing: 4
+                            Image {
+                                visible: root.refined
+                                width: visible ? 12 : 0
+                                height: 12
+                                source: "../assets/icons/battery.svg"
+                                sourceSize.width: 24
+                                sourceSize.height: 24
+                            }
+                            Text {
+                                text: hardwareMonitor.batteryPlugged ? "PLUGGED IN" : "BATTERY"
+                                color: root.secondary
+                                font.pixelSize: 10
+                                font.letterSpacing: 0.5
+                            }
                         }
 
                         Text {
+                            width: parent.width
+                            horizontalAlignment: (root.refined || root.transparentTheme)
+                                ? Text.AlignHCenter : Text.AlignLeft
+
                             text: hardwareMonitor.batteryPercent.toFixed(0) + "%"
 
                             color: hardwareMonitor.batteryPercent <= 20
@@ -358,6 +422,7 @@ Window {
             }
 
             Rectangle {
+                visible: root.workspaceVisible
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
 
@@ -366,11 +431,12 @@ Window {
 
 
             RowLayout {
-                visible: workspaceMonitor.available
+                visible: root.sections.workspaces && workspaceMonitor.available
             
                 Layout.fillWidth: true
             
                 Text {
+                    visible: !root.refined
                     text: "WORKSPACES"
                     color: root.secondary
                     font.pixelSize: 10
@@ -385,7 +451,7 @@ Window {
                     spacing: 7
             
                     Repeater {
-                        model: workspaceMonitor.available
+                        model: root.sections.workspaces && workspaceMonitor.available
                             ? workspaceMonitor.count
                             : 0
             
@@ -414,40 +480,29 @@ Window {
                         }
                     }
                 }
+                Item {
+                    visible: root.refined
+                    Layout.fillWidth: true
+                }
             }
             
             Rectangle {
-                visible: workspaceMonitor.available
+                visible: root.sections.uptime
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
                 color: root.separator
             }
 
             RowLayout {
+                visible: root.sections.uptime
                 Layout.fillWidth: true
-
-                Rectangle {
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: root.successColor
-                }
-
-                Text {
-                    text: "System online"
-                    color: root.muted
-                    font.pixelSize: 10
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                }
-
+                Item { Layout.fillWidth: true }
                 Text {
                     text: "Uptime: " + hardwareMonitor.uptime
                     color: root.muted
                     font.pixelSize: 10
                 }
+                Item { Layout.fillWidth: true }
             }
         }
 
